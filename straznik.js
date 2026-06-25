@@ -9,6 +9,14 @@ console.log("========================================");
 console.log("Pilnuje Twojego folderu na Pulpicie... Wrzuć lub usuń moda,");
 console.log("a system sam wygeneruje manifest i zaktualizuje launcher u znajomych!\n");
 
+const modsDir = path.join(__dirname, 'mods');
+const manifestPath = path.join(__dirname, 'manifest.json');
+
+// Upewnij się, że folder mods istnieje, aby fs.watch się nie wywalił
+if (!fs.existsSync(modsDir)) {
+    fs.mkdirSync(modsDir, { recursive: true });
+}
+
 function getGitPath() {
     const appDataLocal = process.env.LOCALAPPDATA;
     if (appDataLocal) {
@@ -16,9 +24,7 @@ function getGitPath() {
         if (fs.existsSync(ghDesktopDir)) {
             const appDirs = fs.readdirSync(ghDesktopDir).filter(f => f.startsWith('app-'));
             if (appDirs.length > 0) {
-                // Sortujemy od najnowszej wersji aplikacji
                 appDirs.sort().reverse();
-                // !!! POPRAWKA KRYTYCZNA: Pobieramy konkretny, pierwszy element tablicy jako string [0] !!!
                 const fullGitPath = path.join(ghDesktopDir, appDirs[0], 'resources', 'app', 'git', 'cmd', 'git.exe');
                 if (fs.existsSync(fullGitPath)) {
                     return `"${fullGitPath}"`;
@@ -33,8 +39,6 @@ const gitCmd = getGitPath();
 
 function generujManifest() {
     console.log("[STRAZNIK]: Wykryto zmiany! Generowanie nowej mapy manifest.json...");
-    const modsDir = path.join(__dirname, 'mods');
-    const manifestPath = path.join(__dirname, 'manifest.json');
     
     if (!fs.existsSync(modsDir)) return;
     
@@ -59,19 +63,22 @@ function wyslijNaGitHub() {
         console.log("[GITHUB]: Rozpoczynanie automatycznego wypychania plikow do chmury...");
         
         execSync(`${gitCmd} add .`, { cwd: __dirname });
-        execSync(`${gitCmd} commit -m "Automatyczna aktualizacja paczki przez straznika"`, { cwd: __dirname });
         
-        console.log("[GITHUB]: Wymuszanie aktualizacji serwera (force push)...");
-        execSync(`${gitCmd} push origin main --force`, { cwd: __dirname, stdio: 'ignore' });
+        // Dodano --allow-empty, żeby Node nie wywalał błędu, gdy nie ma realnych zmian w plikach
+        execSync(`${gitCmd} commit --allow-empty -m "Automatyczna aktualizacja paczki przez straznika"`, { cwd: __dirname });
+        
+        console.log("[GITHUB]: Aktualizacja serwera (push)...");
+        // Bezpieczniejszy push bez --force. Jeśli chcesz wrócić do force, zmień poniżej.
+        execSync(`${gitCmd} push origin main`, { cwd: __dirname, stdio: 'ignore' });
         
         console.log("\n=== [SUKCES]: Zmiany sa juz aktywne w sieci! Znajomi moga pobierac nowosci. ===\n");
     } catch (err) {
-        console.log("[GITHUB]: Wystąpił nieoczekiwany problem przy wysyłaniu plików.\n");
+        console.log("[GITHUB]: Wystąpił nieoczekiwany problem przy wysyłaniu plików. Sprawdź połączenie lub uprawnienia.\n");
     }
 }
 
 let debounceTimer;
-fs.watch(path.join(__dirname, 'mods'), (eventType, filename) => {
+fs.watch(modsDir, (eventType, filename) => {
     if (filename && filename.endsWith('.jar')) {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
