@@ -26,8 +26,8 @@ jobs:
               if [ -f "$file" ]; then
                 sha=$(sha256sum "$file" | awk '{print $1}')
                 cd ..
-                # Dodaj wpis do manifest.json przy użyciu Pythona
-                python3 -c "import json; d=json.load(open('manifest.json')); d['files']['mods/$file']='$sha'; json.dump(d, open('manifest.json', 'w'), indent=4)"
+                # Bezpieczne przekazanie nazwy pliku i SHA jako argumentów wejściowych
+                python3 -c "import json, sys; d=json.load(open('manifest.json')); d['files'][f'mods/{sys.argv[1]}']=sys.argv[2]; json.dump(d, open('manifest.json', 'w'), indent=4)" "$file" "$sha"
                 cd mods
               fi
             done
